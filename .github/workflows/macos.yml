@@ -6,7 +6,7 @@ on:
       device_repository:
         description: Device repository as owner/name
         required: true
-        default: UniXNU/UniXNU-sheng
+        default: wufeifan128-cloud/UniXNU-liuqin
       device_ref:
         description: Device repository ref
         required: true
@@ -14,7 +14,7 @@ on:
       defconfig:
         description: Defconfig name
         required: true
-        default: sheng_defconfig
+        default: liuqin_defconfig
       steps:
         description: Steps to run
         type: choice
@@ -22,7 +22,7 @@ on:
           - kernel
           - kernel userdata
           - kernel userdata payload
-        default: kernel userdata
+        default: kernel
       ipsw_url:
         description: IPSW URL (empty uses board.toml)
         required: false
@@ -77,7 +77,7 @@ jobs:
       # over a plain anonymous clone instead of a checkout step.
       - name: Get the pinned UniXNU tree
         run: |
-          git clone --depth 1 --branch liuqin-build https://github.com/1696108518/UniXNU.git .
+          git clone --depth 1 --branch main https://github.com/verssionhack/UniXNU-liuqin.git .
           git log --oneline -1
 
       - uses: actions/checkout@v4
