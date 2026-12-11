@@ -21,7 +21,7 @@ kit = "liuqin"                      # the package/ of this repository appears as
 # Components: the platform drivers and the prelink kit. PongUfs is not used (liuqin uses
 # NativeUfs); Adreno/GPU, Wi-Fi and Bluetooth drivers are future work, not selected here.
 [components]
-include = ["ArmDTPlatform", "ArmCpu", "XnuPrelink"]
+include = ["ArmDTPlatform", "ArmCpu", "XnuPrelink", "DarwinBoot"]  # firmware PACKAGES_PATH needs {tree}/drivers/DarwinBoot linked into the assembled tree
 
 # The IPSW comes from the OS profile (profiles/os/macos-27.3-26C5035r [ipsw]:
 # UniversalMac_27.3_26C5035r_Restore.ipsw, Mac17,11, 26C5035r). The old iPadOS 17.7.11
