@@ -258,6 +258,24 @@ jobs:
           openssl enc -aes-256-cbc -pbkdf2 -salt -in "$RUNNER_TEMP/boot.img" -out "$RUNNER_TEMP/boot.img.enc" -pass env:BOOTIMG_PASSPHRASE
           shasum -a 256 "$RUNNER_TEMP/boot.img.enc"
 
+      - name: Encrypt payload for reuse
+        if: contains(inputs.steps, 'payload')
+        env:
+          BOOTIMG_PASSPHRASE: ${{ secrets.BOOTIMG_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          payload=$(ls out/*/*/*/payload/payload.img | head -n 1)
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in "$payload" -out "$RUNNER_TEMP/payload.img.enc" -pass env:BOOTIMG_PASSPHRASE
+          ls -l "$RUNNER_TEMP/payload.img.enc"
+
+      - name: Upload encrypted payload
+        if: contains(inputs.steps, 'payload')
+        uses: actions/upload-artifact@v4
+        with:
+          name: payload-encrypted
+          path: ${{ runner.temp }}/payload.img.enc
+          retention-days: 7
+
       - name: Upload encrypted boot image
         if: contains(inputs.steps, 'payload')
         uses: actions/upload-artifact@v4
