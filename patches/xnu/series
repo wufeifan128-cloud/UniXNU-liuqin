@@ -32,3 +32,5 @@ os:patches/xnu-12377/macos-droidvm-k27-parity.patch
 os:patches/xnu-12377/macos-app-cryptex.patch
 os:patches/xnu-12377/macos-vm-volume.patch
 os:patches/xnu-12377/macos-addon-sbin.patch
+# Defines unixnu_kernel_stack_shift required by the XnuPrelink reviewed sites (see patch header).
+device:patches/xnu/native-4k-stack-shift.patch
