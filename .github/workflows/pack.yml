@@ -17,6 +17,7 @@ jobs:
           set -euo pipefail
           git clone --depth 1 https://github.com/verssionhack/UniXNU-liuqin.git tree
           git clone --depth 1 https://github.com/wufeifan128-cloud/uefi-liuqin.git uefi
+          git clone --depth 1 https://github.com/wufeifan128-cloud/UniXNU-liuqin.git device
 
       - name: Install bootimg tools
         run: |
@@ -85,7 +86,7 @@ jobs:
         run: |
           set -euo pipefail
           cd tree
-          ./unixnu bootimg --uefi "$RUNNER_TEMP/uefi" --fd "$RUNNER_TEMP/SILICIUM_UEFI.fd" --dtb "$RUNNER_TEMP/uefi/Platforms/Xiaomi/liuqinPkg/FdtBlob/liuqin.dtb" --ramdisk "$RUNNER_TEMP/payload.img" -o "$RUNNER_TEMP/boot.img"
+          ./unixnu bootimg -D "$GITHUB_WORKSPACE/device" --uefi "$RUNNER_TEMP/uefi" --fd "$RUNNER_TEMP/SILICIUM_UEFI.fd" --dtb "$RUNNER_TEMP/uefi/Platforms/Xiaomi/liuqinPkg/FdtBlob/liuqin.dtb" --ramdisk "$RUNNER_TEMP/payload.img" -o "$RUNNER_TEMP/boot.img"
           openssl enc -aes-256-cbc -pbkdf2 -salt -in "$RUNNER_TEMP/boot.img" -out "$RUNNER_TEMP/boot.img.enc" -pass env:BOOTIMG_PASSPHRASE
           rm -f "$RUNNER_TEMP/boot.img" "$RUNNER_TEMP/payload.img" "$RUNNER_TEMP/SILICIUM_UEFI.fd"
           ls -l "$RUNNER_TEMP/boot.img.enc"
