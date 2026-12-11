@@ -18,34 +18,86 @@ jobs:
           git clone --depth 1 https://github.com/verssionhack/UniXNU-liuqin.git tree
           git clone --depth 1 https://github.com/wufeifan128-cloud/uefi-liuqin.git uefi
 
-      - name: Download latest encrypted FD and payload
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Install bootimg tools
         run: |
           set -euo pipefail
-          for name in fd-encrypted payload-encrypted; do
-            id=$(gh api "repos/${{ github.repository }}/actions/artifacts?per_page=100" --jq "[.artifacts[] | select(.name==\"$name\" and .expired==false)] | sort_by(.created_at) | last | .id")
-            test -n "$id" && test "$id" != "null"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang llvm device-tree-compiler
+          clang --version | head -n 1
+          llvm-objcopy --version | head -n 1
+          llvm-nm --version | head -n 1
+
+      - name: Prepare encrypted FD and payload
+        id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BOOTIMG_PASSPHRASE: ${{ secrets.BOOTIMG_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          download_artifact() {
+            name="$1"
+            id=$(gh api "repos/${{ github.repository }}/actions/artifacts?per_page=100" --jq "[.artifacts[] | select(.name==\"$name\" and .expired==false)] | sort_by(.created_at) | last | .id // empty")
+            if [ -z "$id" ]; then
+              return 1
+            fi
+            echo "artifact $name id=$id"
             gh api "repos/${{ github.repository }}/actions/artifacts/$id/zip" > "$RUNNER_TEMP/$name.zip"
             unzip -o "$RUNNER_TEMP/$name.zip" -d "$RUNNER_TEMP/$name"
-          done
-          ls -l "$RUNNER_TEMP/fd-encrypted" "$RUNNER_TEMP/payload-encrypted"
+          }
+          download_artifact fd-encrypted
+          fd_enc=$(ls "$RUNNER_TEMP"/fd-encrypted/*.enc | head -n 1)
+          openssl enc -d -aes-256-cbc -pbkdf2 -in "$fd_enc" -out "$RUNNER_TEMP/SILICIUM_UEFI.fd" -pass env:BOOTIMG_PASSPHRASE
+          test "$(stat -c %s "$RUNNER_TEMP/SILICIUM_UEFI.fd")" = "3145728"
+          echo "extracted=false" >> "$GITHUB_OUTPUT"
+          if download_artifact payload-encrypted; then
+            payload_enc=$(ls "$RUNNER_TEMP"/payload-encrypted/*.enc | head -n 1)
+            openssl enc -d -aes-256-cbc -pbkdf2 -in "$payload_enc" -out "$RUNNER_TEMP/payload.img" -pass env:BOOTIMG_PASSPHRASE
+          else
+            echo "no payload-encrypted artifact yet; extracting ramdisk (payload) from latest boot-img-encrypted"
+            download_artifact boot-img-encrypted
+            boot_enc=$(ls "$RUNNER_TEMP"/boot-img-encrypted/*.enc | head -n 1)
+            openssl enc -d -aes-256-cbc -pbkdf2 -in "$boot_enc" -out "$RUNNER_TEMP/old-boot.img" -pass env:BOOTIMG_PASSPHRASE
+            python3 - "$RUNNER_TEMP/old-boot.img" "$RUNNER_TEMP/payload.img" <<'PY'
+          import struct, sys
+          data = open(sys.argv[1], 'rb').read()
+          assert data[:8] == b'ANDROID!', 'boot image magic missing'
+          version = struct.unpack_from('<I', data, 40)[0]
+          assert version >= 3, f'expected header v3/v4, got {version}'
+          kernel_size, ramdisk_size, _os_version, header_size = struct.unpack_from('<4I', data, 8)
+          page = 4096
+          start = page * max(1, -(-header_size // page))
+          ramdisk_start = start + page * (-(-kernel_size // page))
+          ramdisk = data[ramdisk_start:ramdisk_start + ramdisk_size]
+          assert ramdisk_size > 0 and len(ramdisk) == ramdisk_size, 'ramdisk truncated'
+          open(sys.argv[2], 'wb').write(ramdisk)
+          print(f'header_version={version} kernel_size={kernel_size} ramdisk_size={ramdisk_size} ramdisk_start={ramdisk_start}')
+          PY
+            rm -f "$RUNNER_TEMP/old-boot.img"
+            openssl enc -aes-256-cbc -pbkdf2 -salt -in "$RUNNER_TEMP/payload.img" -out "$RUNNER_TEMP/payload.img.enc" -pass env:BOOTIMG_PASSPHRASE
+            echo "extracted=true" >> "$GITHUB_OUTPUT"
+          fi
+          ls -l "$RUNNER_TEMP/SILICIUM_UEFI.fd" "$RUNNER_TEMP/payload.img"
+          sha256sum "$RUNNER_TEMP/payload.img"
 
       - name: Pack encrypted boot image
         env:
           BOOTIMG_PASSPHRASE: ${{ secrets.BOOTIMG_PASSPHRASE }}
         run: |
           set -euo pipefail
-          fd_enc=$(ls "$RUNNER_TEMP"/fd-encrypted/*.enc | head -n 1)
-          payload_enc=$(ls "$RUNNER_TEMP"/payload-encrypted/*.enc | head -n 1)
-          openssl enc -d -aes-256-cbc -pbkdf2 -in "$fd_enc" -out "$RUNNER_TEMP/SILICIUM_UEFI.fd" -pass env:BOOTIMG_PASSPHRASE
-          openssl enc -d -aes-256-cbc -pbkdf2 -in "$payload_enc" -out "$RUNNER_TEMP/payload.img" -pass env:BOOTIMG_PASSPHRASE
           cd tree
           ./unixnu bootimg --uefi "$RUNNER_TEMP/uefi" --fd "$RUNNER_TEMP/SILICIUM_UEFI.fd" --dtb "$RUNNER_TEMP/uefi/Platforms/Xiaomi/liuqinPkg/FdtBlob/liuqin.dtb" --ramdisk "$RUNNER_TEMP/payload.img" -o "$RUNNER_TEMP/boot.img"
           openssl enc -aes-256-cbc -pbkdf2 -salt -in "$RUNNER_TEMP/boot.img" -out "$RUNNER_TEMP/boot.img.enc" -pass env:BOOTIMG_PASSPHRASE
           rm -f "$RUNNER_TEMP/boot.img" "$RUNNER_TEMP/payload.img" "$RUNNER_TEMP/SILICIUM_UEFI.fd"
           ls -l "$RUNNER_TEMP/boot.img.enc"
           sha256sum "$RUNNER_TEMP/boot.img.enc"
+
+      - name: Upload encrypted payload for reuse
+        if: steps.prepare.outputs.extracted == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: payload-encrypted
+          path: ${{ runner.temp }}/payload.img.enc
+          retention-days: 7
 
       - name: Upload encrypted boot image
         uses: actions/upload-artifact@v4
