@@ -82,7 +82,12 @@ while index < len(arguments):
     elif not value.startswith('-W'):
         command.append(value)
     index += 1
-command.extend(['-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter',
+command.extend(['-Wall', '-Wextra', '-Werror',
+                # Apple clang on the macOS runner does not know every -Wno-* spelling below
+                # (e.g. -Wno-unused-but-set-global is upstream-clang only); without this,
+                # -Werror turns the unknown option itself into a hard error. Keep the
+                # spellings so upstream clang still gets the intended suppression.
+                '-Wno-unknown-warning-option', '-Wno-unused-parameter',
                 '-Wno-c99-designator', '-Wno-reorder-init-list', '-Wno-deprecated-enum-enum-conversion',
                 '-Wno-unnecessary-virtual-specifier',
                 # The compile record pairs the profile's -mios-version-min with the toolchain's
