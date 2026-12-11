@@ -13,7 +13,7 @@ arch:../../../patches/xnu-12377/darwin26-shared-region.patch
 os:patches/xnu-12377/macos-machine-config.patch
 os:patches/xnu-12377/macos-target-kernel.patch
 os:patches/xnu-12377/macos-darwin26-kpi.patch
-os:patches/xnu-12377/macos-owner-data-firmlinks.patch
+device:patches/xnu/macos-owner-data-firmlinks.patch
 os:patches/xnu-12377/macos-shared-region-size.patch
 os:patches/xnu-12377/macos-verbose-text-console.patch
 os:patches/xnu-12377/macos-user-address-space.patch
