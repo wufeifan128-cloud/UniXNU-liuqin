@@ -82,6 +82,22 @@ jobs:
             echo "FD not produced: $fd" | tee "$RUNNER_TEMP/fd-info.txt"
           fi
 
+      - name: Encrypt FD
+        env:
+          BOOTIMG_PASSPHRASE: ${{ secrets.BOOTIMG_PASSPHRASE }}
+        run: |
+          fd="uefi/Build/liuqinPkg/${{ inputs.target }}_CLANGPDB/FV/SILICIUM_UEFI.fd"
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in "$fd" -out "$RUNNER_TEMP/SILICIUM_UEFI.fd.enc" -pass env:BOOTIMG_PASSPHRASE
+          ls -l "$RUNNER_TEMP/SILICIUM_UEFI.fd.enc"
+
+      - name: Upload encrypted FD
+        uses: actions/upload-artifact@v4
+        with:
+          name: fd-encrypted
+          path: ${{ runner.temp }}/SILICIUM_UEFI.fd.enc
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Upload logs and FD info (no FD binary)
         if: always()
         uses: actions/upload-artifact@v4
