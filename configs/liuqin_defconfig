@@ -1,21 +1,40 @@
 # Kernel configuration of the liuqin image (derived from sheng_defconfig). CONFIG_XNU_<NAME> becomes XNU_<NAME> for the kernel build.
+#
+# Bring-up trim (2026-12-11): features whose archives liuqin does not build
+# yet are off. The baseline script force-loads an archive per enabled
+# feature at the real link (libShengUfs.a, libAdreno740.a, the sha-verified
+# legacy-display archive, libRamBlock.a, libmockfs_fixture.a,
+# libShengPlatformPower.a, libBootProgress.a), and none of those recipes are
+# selected for liuqin, so leaving them on only fails the link. This matches
+# mondrian (same SM8475), which also keeps them off.
+# NATIVE_VIRTIO_BLOCK / VERIFIED_ROOT_PROBE / NATIVE_AES stay on because the
+# OWNER chain gates on them (OWNER_ROOT_AUDIT needs the probe,
+# OWNER_ROOT_TRUST needs virtio block, virtio block needs NativeAES); their
+# archives are empty bring-up placeholders from build-liuqin-link-stubs.py
+# and every referenced native_* symbol currently comes from
+# package/LinkStubs.cpp. TODO(liuqin): replace the placeholders with the
+# real VirtioMmioBlock/VerifiedRoot/SoftwareAES builds (or the UFS source
+# storage path) once storage bring-up starts; do not treat this kernel as
+# having working verified boot.
 
 CONFIG_XNU_SOURCE_CORECRYPTO14=y
 CONFIG_XNU_SOURCE_PTHREAD=y
 CONFIG_XNU_ARM_DT_PLATFORM=y
 CONFIG_XNU_ARMCPU=y
-CONFIG_XNU_NATIVE_UFS=y
+# TODO(liuqin): 无 UFS 驱动归档（ShengUfs 是 SM8550 的）；存储走通后再开
+CONFIG_XNU_NATIVE_UFS=n
 CONFIG_XNU_NATIVE_AES=y
 CONFIG_XNU_NATIVE_VIRTIO_BLOCK=y
-CONFIG_XNU_NATIVE_RAM_BLOCK=y
+# TODO(liuqin): 无 RamBlock 归档；Data 卷走 UFS 窗口后再评估
+CONFIG_XNU_NATIVE_RAM_BLOCK=n
 CONFIG_XNU_TRUST_CACHE_RUNTIME=y
-CONFIG_XNU_SOURCE_MOCKFS=y
+CONFIG_XNU_SOURCE_MOCKFS=n
 CONFIG_XNU_NATIVE_CS_HASH_CACHE=y
 CONFIG_XNU_VERIFIED_ROOT_PROBE=y
 CONFIG_XNU_OWNER_ROOT_AUDIT=y
 CONFIG_XNU_OWNER_ROOT_TRUST=y
-# TODO(liuqin): 暂用 sheng 的 SMEM/PMGR 探测代码，需在 SM8475 上验证或改名
-CONFIG_XNU_SHENG_PMGR=y
+# TODO(liuqin): sheng 的 SMEM/PMGR 探测代码不适用于 SM8475，且无归档
+CONFIG_XNU_SHENG_PMGR=n
 CONFIG_XNU_OWNER_CACHE_MOUNT=y
 CONFIG_XNU_OWNER_CACHE_STARTUP=y
 CONFIG_XNU_OWNER_BOOT_MANIFEST=y
@@ -25,14 +44,18 @@ CONFIG_XNU_DT_PANIC_REGION=y
 CONFIG_XNU_ZONE_PGZ_ALIGNMENT_PROBE=y
 CONFIG_XNU_NATIVE_ARCH_TIMER=y
 CONFIG_XNU_NATIVE_PAN=y
-CONFIG_XNU_BOOT_PROGRESS=y
-CONFIG_XNU_NATIVE_LEGACY_DISPLAY=y
-# TODO(liuqin): sheng 的 Adreno 研究针对 A740，liuqin 是 A730
-CONFIG_XNU_NATIVE_ADRENO=y
+# TODO(liuqin): boot-progress 补丁已移除（sheng 专属），无 libBootProgress 归档
+CONFIG_XNU_BOOT_PROGRESS=n
+# TODO(liuqin): 无 legacy display 归档（sha 校验的 .late.a）；显示探针在 LinkStubs 里是空操作
+CONFIG_XNU_NATIVE_LEGACY_DISPLAY=n
+# TODO(liuqin): sheng 的 Adreno 研究针对 A740，liuqin 是 A730，且无归档
+CONFIG_XNU_NATIVE_ADRENO=n
 
 CONFIG_XNU_CRYPTO_BOOTSTRAP="prelinked"
 # TODO(liuqin): 换成本机 scratch Data 卷 UUID（sheng 的值仅为占位）
 CONFIG_XNU_OWNER_DATA_VOLUME_UUID="18AB5557-DC2D-469B-8758-855E60F5B0DF"
+# Bring-up placeholders created by scripts/build-liuqin-link-stubs.py (empty
+# archives; symbols come from package/LinkStubs.cpp). See header comment.
 CONFIG_XNU_NATIVE_VIRTIO_BLOCK_ARCHIVE="{tree}/build/native-virtio-block-verified-bundle/libNativeVirtioBlock.a"
 CONFIG_XNU_VERIFIED_ROOT_ARCHIVE="{tree}/build/verified-root-os-xnu-bundle/libVerifiedRootProbe.a"
 CONFIG_XNU_EXTRA_LD_ARCHIVES="-Wl,-force_load,{tree}/build/liuqin-link-stubs/libLiuqinLinkStubs.a"
