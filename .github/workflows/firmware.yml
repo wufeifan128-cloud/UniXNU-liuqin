@@ -1,0 +1,92 @@
+name: firmware build
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: EDK II build target
+        type: choice
+        options: [RELEASE, DEBUG]
+        default: RELEASE
+      skip_preflight:
+        description: Skip check-liuqin.py preflight (Binaries/liuqin imports absent in CI)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firmware-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  firmware:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Get the UniXNU tree
+        run: git clone --depth 1 --branch main https://github.com/verssionhack/UniXNU-liuqin.git tree
+
+      - name: Get the device repository
+        run: git clone --depth 1 --branch main https://github.com/wufeifan128-cloud/UniXNU-liuqin.git device
+
+      - name: Get the uefi-liuqin checkout with submodules
+        run: |
+          git clone --depth 1 --branch main https://github.com/wufeifan128-cloud/uefi-liuqin.git uefi
+          git -C uefi submodule update --init --depth 1
+
+      - name: Install CLANGPDB toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang-18 lld-18 llvm-18 build-essential nasm uuid-dev \
+            gcc-aarch64-linux-gnu python3
+          mkdir -p "$RUNNER_TEMP/clang-bin"
+          ln -sf /usr/lib/llvm-18/bin/clang    "$RUNNER_TEMP/clang-bin/clang"
+          ln -sf /usr/lib/llvm-18/bin/lld-link "$RUNNER_TEMP/clang-bin/lld-link"
+          ln -sf /usr/lib/llvm-18/bin/llvm-lib "$RUNNER_TEMP/clang-bin/llvm-lib"
+          ln -sf /usr/lib/llvm-18/bin/llvm-rc  "$RUNNER_TEMP/clang-bin/llvm-rc"
+          "$RUNNER_TEMP/clang-bin/clang" --version
+          "$RUNNER_TEMP/clang-bin/lld-link" --version
+
+      - name: Select the device
+        working-directory: tree
+        run: ./unixnu defconfig liuqin_defconfig -D "$GITHUB_WORKSPACE/device"
+
+      - name: Build firmware
+        working-directory: tree
+        env:
+          CLANG_BIN: ${{ runner.temp }}/clang-bin/
+          CLANGPDB_AARCH64_PREFIX: aarch64-linux-gnu-
+        run: |
+          args=(--uefi "$GITHUB_WORKSPACE/uefi"
+                --edk2 "$GITHUB_WORKSPACE/uefi/Mu_Basecore"
+                --local-module "refer:edk2=$GITHUB_WORKSPACE/uefi/Mu_Basecore"
+                --target "${{ inputs.target }}" -j 4)
+          if [ "${{ inputs.skip_preflight }}" = "true" ]; then args+=(--skip-preflight); fi
+          set -o pipefail
+          ./unixnu build firmware -D "$GITHUB_WORKSPACE/device" "${args[@]}" \
+            2>&1 | tee "$RUNNER_TEMP/firmware-step.log"
+
+      - name: Record FD hash and size
+        if: always()
+        run: |
+          fd="uefi/Build/liuqinPkg/${{ inputs.target }}_CLANGPDB/FV/SILICIUM_UEFI.fd"
+          if [ -f "$fd" ]; then
+            { echo "fd=$fd"; stat -c 'size=%s' "$fd"; sha256sum "$fd"; } | tee "$RUNNER_TEMP/fd-info.txt"
+          else
+            echo "FD not produced: $fd" | tee "$RUNNER_TEMP/fd-info.txt"
+          fi
+
+      - name: Upload logs and FD info (no FD binary)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-logs-${{ inputs.target }}
+          path: |
+            ${{ runner.temp }}/firmware-step.log
+            ${{ runner.temp }}/fd-info.txt
+            tree/out/**/logs/**
+          if-no-files-found: warn
+          retention-days: 7
