@@ -1,0 +1,34 @@
+# liuqin OS patch series for xnu-12377.121.6 (macOS 27.3), one per line in application order.
+# Based on the shared macOS OS series (profiles/os/macos-27.3-26C5035r/patches/xnu/series)
+# with zzz-boot-progress.patch removed: it instruments sheng's PMGR (sheng_pmgr_run /
+# XNU_SHENG_PMGR) in bsd/kern/bsd_init.c, which does not exist in the liuqin XNU source
+# (Apple stock xnu-12377 has no sheng PMGR code, and no earlier patch introduces it),
+# so git apply fails on it. The patch is boot-progress logging only; dropping it is safe.
+# The ../xnu-12377/ relative entries of the shared series are rewritten with the os:
+# prefix here, because this file lives in the device repository and a bare relative
+# path would resolve against the device tree instead of the OS profile.
+arch:../../../patches/xnu-12377/darwin26-syscalls.patch
+arch:../../../patches/xnu-12377/darwin26-kpi.patch
+arch:../../../patches/xnu-12377/darwin26-shared-region.patch
+os:patches/xnu-12377/macos-machine-config.patch
+os:patches/xnu-12377/macos-target-kernel.patch
+os:patches/xnu-12377/macos-darwin26-kpi.patch
+os:patches/xnu-12377/macos-owner-data-firmlinks.patch
+os:patches/xnu-12377/macos-shared-region-size.patch
+os:patches/xnu-12377/macos-verbose-text-console.patch
+os:patches/xnu-12377/macos-user-address-space.patch
+os:patches/xnu-12377/macos-union-one-volume.patch
+os:patches/xnu-12377/macos-kqworkloop-limits.patch
+os:patches/xnu-12377/macos-exec-log.patch
+os:patches/xnu-12377/macos-apfs-boot-shim.patch
+os:patches/xnu-12377/macos-read-only-system-volume.patch
+os:patches/xnu-12377/macos-rw-held-report.patch
+os:patches/xnu-12377/macos-end-rename-swap.patch
+os:patches/xnu-12377/macos-service-port-derive-check.patch
+os:patches/xnu-12377/macos-gpu-bundles.patch
+os:patches/xnu-12377/macos-owner-root-authenticated-open.patch
+os:patches/xnu-12377/macos-hardware-volume.patch
+os:patches/xnu-12377/macos-droidvm-k27-parity.patch
+os:patches/xnu-12377/macos-app-cryptex.patch
+os:patches/xnu-12377/macos-vm-volume.patch
+os:patches/xnu-12377/macos-addon-sbin.patch
