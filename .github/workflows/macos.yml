@@ -213,6 +213,7 @@ jobs:
             echo "decrypted OS image not found under out/ipsw (userdata step must run first)" >&2
             exit 1
           fi
+          mkdir -p build
           sudo python3 scripts/make-macos-data-seed.py "$os_image" "$RUNNER_TEMP/data.dbr" \
             --gib 64 --skip-setup \
             --user "$ADMIN_USER:$ADMIN_PASSWORD" \
