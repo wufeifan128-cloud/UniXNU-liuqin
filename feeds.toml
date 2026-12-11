@@ -1,0 +1,14 @@
+# SM8475 platform resources shared with any other board on this SoC.
+#
+# The OS profile (profiles/os/macos-27.3-26C5035r) pins xnu-12377.121.6 and the
+# macOS 26.5 release libraries. This branch must not override them with the
+# old 8796 pins: the driverkit/trustcache tags above the profile are for the
+# 20G81 line and do not build against 12377.
+[[source]]
+name = "sm8475"
+kind = "soc"
+git = "https://github.com/xNekom/UniXNU-sm8475-common"
+# The reviewed commit of this port's SoC repository (branch feat/xnu-12377,
+# which adds patches/xnu-12377/series). Emilelu/UniXNU-sm8475-common does not
+# carry it, so the feed names the published fork and pins the commit:
+commit = "20a30fd623dbcfacdd71350a24fae67a2158884f"

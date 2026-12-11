@@ -1,29 +1,31 @@
 # Board description of the Xiaomi Pad 6 Pro (liuqin, SM8475), read by the unixnu build driver.
 #
-# PORTED FROM UniXNU-sheng. Every value that is board dependent is marked TODO(liuqin) and
-# carries the command or file that produces it. Do not remove a TODO without the evidence.
+# Schema 2 (migrated 2026-12-11 from schema 1). The OS profile (macOS 27.3) and the SM8475
+# SoC source supply the IPSW, kernel prelink, volume UUIDs and SoC resources; this file
+# carries only the board wiring. The format-1 [payload.adt] tool (scripts/make-liuqin-adt.py)
+# never existed, so the ADT is now generated from dts/liuqin.dts by devicetree.py.
+# PORTED FROM UniXNU-sheng / mondrian (Emilelu/UniXNU-mondrian, same SM8475).
+# Every value that is board dependent is marked TODO(liuqin) and carries the command or
+# file that produces it. Do not remove a TODO without the evidence.
+
+schema_version = 2
 
 [board]
 name = "liuqin"
 soc = "SM8475"
-description = "Xiaomi Pad 6 Pro"
+soc_source = "sm8475"
+os_profile = "macos-27.3-26C5035r"
+description = "Xiaomi Pad 6 Pro (liuqin/SM8475): macOS 27.3 bring-up"
 kit = "liuqin"                      # the package/ of this repository appears as kits/sheng in the build tree
 
-# The target OS image: the unchanged iPad7,1 iPadOS 17.7.11 restore image. Give --ipsw PATH to use a local file; without
-# it the remote url is read with range requests, only the members that are needed.
-[ipsw]
-url = "https://updates.cdn-apple.com/2025SpringFCS/fullrestores/122-77166/DCA6CFE8-90E9-4B92-880D-3DE171798E40/iPad_Pro_HFR_17.7.11_21H461_Restore.ipsw"
-product = "iPad7,1"
-version = "17.7.11"
-build = "21H461"
-device_class = "j120ap"
-chip_id = 0x8011
-board_id = 12
-fetch = ["KernelCache", "DeviceTree", "StaticTrustCache", "Cryptex1,SystemTrustCache"]   # the small components
+# Components: the platform drivers and the prelink kit. PongUfs is not used (liuqin uses
+# NativeUfs); Adreno/GPU, Wi-Fi and Bluetooth drivers are future work, not selected here.
+[components]
+include = ["ArmDTPlatform", "ArmCpu", "XnuPrelink"]
 
-[ipsw.sha256]
-"044-76040-038.dmg" = "3f99b859c9728379110b66657c7b15285bcb1925ad8b5726542e2cdcf8b1028d"
-"044-76034-038.dmg" = "b4908cde41d23e6bc05e6af51a2c9eeb00cf0f863a6a18b1600c96a3fd70414f"
+# The IPSW comes from the OS profile (profiles/os/macos-27.3-26C5035r [ipsw]:
+# UniversalMac_27.3_26C5035r_Restore.ipsw, Mac17,11, 26C5035r). The old iPadOS 17.7.11
+# [ipsw] table (and its [ipsw.sha256]) was removed here so it cannot override the profile.
 
 # The raw image for the userdata partition: the OS and SystemOS disk images of the IPSW behind a manifest.
 # first_lba and last_lba are the GPT entry "userdata" of LUN 0, read from the tablet.
@@ -34,68 +36,41 @@ fetch = ["KernelCache", "DeviceTree", "StaticTrustCache", "Cryptex1,SystemTrustC
 #     userdata 2758144 (0x2A1600) .. 27924479 (0x1AA17FF) = 96.00 GiB
 #   若恢复 stock GPT，userdata 会回到 2758144 (0x2A1600) .. 249179130 (0xEDA2BFA) = 940.02 GiB。
 # 两种布局起点相同，只有结尾不同；按刷写时实际存在的分区填。
+# TODO(liuqin): 本机 userdata 的 GPT 实际值未取（上面是 2026-10 备份），Data 分区大小以实际 GPT 为准。
 first_lba = 0x2A1600
 last_lba = 0x1AA17FF
 lba_bytes = 4096
 windows = [
   { name = "OS", component = "OS" },
-  { name = "SystemOS", component = "Cryptex1,SystemOS" },
+  { name = "SystemOS", component = "Cryptex1,SystemOS", optional = true },
+  { name = "App", component = "Cryptex1,AppOS", optional = true },
 ]
 
 [kernel]
 defconfig = "liuqin_defconfig"
+config_fragments = ["arch:configs/common.config", "soc:configs/sm8475.config", "os:configs/macos.config"]
+patch_series = ["arch:patches/xnu/series", "soc:patches/xnu/series", "os:patches/xnu/series"]
 # Archive builders of the kernel step, in order: unixnu runs them between the
-# bootstrap pass and the real link. Trimmed to what liuqin_boot_defconfig enables:
-# source corecrypto (prelink closure), the Apple-format device-tree platform expert
-# and the architectural CPU/interrupt provider. build-arm-driver.py is this
-# repository's copy; the base tree does not carry it.
+# bootstrap pass and the real link. The ArmDTPlatform/ArmCpu archives are built by
+# their component recipes (scripts/build-arm-driver.py, this repository's copy);
+# the corecrypto/libpthread archives by the named scripts. Do not re-add
+# "build-arm-driver.py ArmDTPlatform/ArmCpu" script entries: the component entries
+# below already build them, and the schema-2 archive planner would build them twice.
 archives = [
   "build-corecrypto-14.py",
   "build-corecrypto-14.py --namespace",
-  "build-arm-driver.py ArmDTPlatform",
-  "build-arm-driver.py ArmCpu",
+  "component:ArmDTPlatform",
+  "component:ArmCpu",
   "build-libpthread-kernel.py",
 ]
 
-[kernel.prelink]
-tool = "kits/NativePrelink/emit_prelink.py"
-kernel = "build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/mach.development.bcm2837.unstripped.noctf"
-kernelcache_sha256 = "f18b4df865405f2a287b84977d7aca745e056d656d9fc9df1662970ce2969de7"
-slide = "-0x1000000"
-early_security_init = "com.apple.driver.AppleMobileFileIntegrity=0xfffffff005ab4ae0"
-roots = [
-  "com.apple.AppleFSCompression.AppleFSCompressionTypeZlib",
-  "com.apple.driver.AppleARMPlatform",
-  "com.apple.driver.AppleARMWatchdogTimer",
-  "com.apple.driver.AppleAudioClockLibs",
-  "com.apple.driver.AppleEffaceableStorage",
-  "com.apple.driver.AppleIISController",
-  "com.apple.driver.AppleM2ScalerCSCDriver",
-  "com.apple.driver.AppleMobileFileIntegrity",
-  "com.apple.driver.ApplePMGR",
-  "com.apple.driver.IODARTFamily",
-  "com.apple.filesystems.apfs",
-  "com.apple.iokit.CoreAnalyticsFamily",
-  "com.apple.iokit.IOAVFamily",
-  "com.apple.iokit.IOAudio2Family",
-  "com.apple.iokit.IOCECFamily",
-  "com.apple.iokit.IOCryptoAcceleratorFamily",
-  "com.apple.iokit.IOGPUFamily",
-  "com.apple.iokit.IOHDCPFamily",
-  "com.apple.iokit.IOMobileGraphicsFamily",
-  "com.apple.iokit.IOReportFamily",
-  "com.apple.iokit.IOSlowAdaptiveClockingFamily",
-  "com.apple.iokit.IOStorageFamily",
-  "com.apple.iokit.IOSurface",
-  "com.apple.kec.Libm",
-  "com.apple.kec.corecrypto",
-  "com.apple.kext.AppleMatch",
-  "com.apple.kext.CoreTrust",
-  "com.apple.security.AppleImage4",
-  "com.apple.security.sandbox",
-  "com.apple.iokit.IOHIDFamily",
-  "com.apple.iokit.IOHIDEventDriver",
-]
+# The prelink spec comes from the OS profile ([kernel.prelink]: XnuPrelink tool, the macOS
+# kernelcache sha256, the macOS prelink roots, the macOS early_security_init). The old
+# iPadOS [kernel.prelink] table was removed here so it cannot override the profile.
+
+[device_tree]
+source = "device:dts/liuqin.dts"
+include_dirs = ["soc:dts"]
 
 # liuqin 与 sheng 的 SoC 差异（写 uefi-liuqin 时必须按这些改）：
 #   - PMIC 家族是 pm8350/pm8350b/pm8350c/pm8450/pmk8350/pmr735a（SM8450/waipio 那一套），
@@ -143,7 +118,7 @@ BUILDID_STRING = "liuqin-research"
 # the optional trust cache and Data seed. The loader (DarwinBoot) is part of the firmware volume.
 [payload]
 volume = "LIQUNESP"
-size_mib = 64                          # 只有 kernel + adt + toml，sheng 的 192 是给 Data seed 留的
+size_mib = 192                          # macOS needs room for the Data seed (sheng/mondrian use 192; 64 was kernel+adt+toml only)
 loader = "firmware"
 timeout = 15                        # 菜单停留 5 分钟，bring-up 时方便观察/拍照（sheng 默认 3 秒）
 title = "liuqin first boot: source 4K XNU to console"
@@ -151,11 +126,10 @@ ui_scale = 2                         # 取消自动 scale（Height/540=5 → 只
 dram_size = "0x80000000"             # TODO(liuqin): 从 liuqin 的 SMEM RAM 表读
 skip_setup_tool = "scripts/seed-data-skip-setup.py"   # TODO(liuqin): 从 sheng 复制并确认 Data 卷 UUID   # used by --skip-setup
 panic_screen = false                 # stub kernel has no Mach-O body, the patch script cannot run
-# The original static/System trust caches, and the owner trust bundle built around them.
-trust_cache_sha256 = [
-  "7416ca4f8377146626bb284e2133c76bee6cb4e3ee0af5d648b186235a7323a7",
-  "8900d6a93d7a59ce1a872a5c081e559f4240a218f97e12d44d22dda46644d68f",
-]
+# The iPadOS trust-cache hashes were removed: they would reject the macOS trust cache
+# (payload.py only enforces the list when it is non-empty). Fill in the macOS IPSW
+# trust-cache hashes once they are fetched and hashed.
+trust_cache_sha256 = []
 kernel_args = [
   "-v",
   # liuqin bring-up: UEFI GOP framebuffer for the in-kernel text console
@@ -210,25 +184,22 @@ kernel_args = [
 ]
 
 [payload.adt]
-tool = "scripts/make-liuqin-adt.py"   # TODO(liuqin): 未创建，见 docs/porting-plan.md 阶段 3
-chip_id = "207"              # TODO(liuqin): SM8475 的 SMEM 芯片号，不是 SM8550 的 207
-owned_memory_size = "0x10000000"   # 256 MiB: 解析下限，先用最小值验证窗口分配
-root_match_volume_uuid = "04769D26-2CA0-4825-B443-E2E5F88300F2"  # 来自同一 IPSW 的 OS 卷，同 IPSW 时不变
-cpu_regs = "0,0x100,0x200,0x300,0x400,0x500,0x600,0x700"
+chip_id = "6050"              # Mac17,11 (k114cap): macOS profile [ipsw] chip_id 24656 = 0x6050; the ADT /chosen chip-id
+owned_memory_size = "0x180000000"   # 6 GiB: the top contiguous DRAM run 0x900000000-0xa80000000 (see liuqin-12gb-memory-table.dts)
+root_match_volume_uuid = "84581E99-85BE-4957-AC53-2947E887B3E4"  # macOS 27.3 OS volume (profile [root] os_volume_uuid)
 packed_data_ramdisk = true
-ipad_identity = true
 unique_chip_id = "required"          # the platform seed is not stored in any repository
+# Removed in the schema-2 migration:
+#   tool = "scripts/make-liuqin-adt.py" (never existed; schema 2 generates the ADT from dts/liuqin.dts)
+#   cpu_regs (schema-1 tool parameter; the CPU topology now comes from sm8475.dtsi /cpus)
+#   ipad_identity (iPad-only flag; schema 2 takes the identity from the OS profile [adt], Mac17,11)
 
 # Image parameters come from the Mu-Silicium device config; [bootimg.image] would override them.
 
-# The stock ABL powers the panel off when the device tree has no splash region, so add it.
+# The stock ABL powers the panel off when the device tree has no splash region.
 # liuqin 已核实：ABL 连续 splash framebuffer 在 0xb8000000，长度 0x2b00000（45 MiB），
 # 1800x2880 a8r8g8b8，stride = 1800*4。与 sheng 的数值恰好相同，所以这一段不用改。
 # 证据：liuqin-nixos/pkgs/u-boot/files/dts/.../sm8450-xiaomi-liuqin.dts 的
 # chosen/framebuffer@b8000000 与 reserved-memory/splash_region@b8000000。
-[[bootimg.dtb_node]]
-path = "/reserved-memory/splash_region"
-props = [
-  { name = "label", type = "s", value = "cont_splash_region" },
-  { name = "reg", type = "x", value = ["0x0", "0xb8000000", "0x0", "0x2b00000"] },
-]
+# (The old [[bootimg.dtb_node]] that injected this region was removed: dts/liuqin.dts
+# now carries splash_region in reserved-memory, so the bootimg step no longer needs to patch it in.)

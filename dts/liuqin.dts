@@ -1,0 +1,257 @@
+/dts-v1/;
+
+/*
+ * Xiaomi Pad 6 Pro (liuqin) board description.
+ *
+ * The SM8475 CPUs, PSCI conduit and GICv3 window come from the SoC source
+ * (sm8475.dtsi); this file adds what is specific to the board. The Apple
+ * identity and the OS properties come from the OS profile's [adt] tables
+ * (macOS 27.3, Mac17,11), and the payload handoff options from board.toml
+ * [payload.adt].
+ *
+ * Evidence: every address below was checked against this tablet's own FDT
+ * (liuqin-fdt.bin, HyperOS 4.0.0.181, 2026-12-10). The ADSP/SMEM/IPCC block
+ * matches mondrian's (same SM8475) address for address; nothing was copied
+ * from sheng (SM8550) or assumed.
+ */
+
+/include/ "sm8475.dtsi"
+
+/ {
+	model = "Xiaomi Pad 6 Pro";
+	compatible = "xiaomi,liuqin", "qcom,sm8475";
+
+	/*
+	 * UniXNU contiguous handoff arena, NOT a claim about total installed RAM.
+	 * This tablet's FDT memory node has six runs totalling 11.780 GiB; the ADT
+	 * takes exactly one contiguous range (devicetree.py requires one memory
+	 * node with one reg). The 2 GiB low window [0x80000000,0x100000000) is
+	 * the sheng convention and matches board.toml payload.dram_size.
+	 * The top 6 GiB run [0x900000000,0xa80000000) is the macOS owned-memory
+	 * window (board.toml [payload.adt] owned_memory_size = 0x180000000);
+	 * the high runs are managed by the UEFI MemoryMap, not by this node.
+	 */
+	memory@80000000 {
+		device_type = "memory";
+		reg = <0 0x80000000 0 0x80000000>;
+	};
+
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		/*
+		 * ABL continuous splash framebuffer: 1800x2880 a8r8g8b8, stride 7200.
+		 * The stock ABL powers the panel off when the device tree has no
+		 * splash region, so this node stays. Panel: CSOT m81_42_02_0b
+		 * (Panel_M81_42_02_0b_dualdsi_dsc_lcd_video.xml in the UEFI RawFiles).
+		 */
+		splash_region: framebuffer@b8000000 {
+			label = "cont_splash_region";
+			reg = <0 0xb8000000 0 0x2b00000>;
+			no-map;
+		};
+	};
+
+	/*
+	 * SM8475 UFS host (NativeUfs.cpp window checks: NativeUfs.cpp kUfsHost /
+	 * kGccUfsPage / SMMU constants, pong,ufs-* / pong,smmu-* properties are
+	 * exported to the ADT via unixnu,adt-name). Same SoC resource as
+	 * mondrian/pong. Confirmed in this tablet's FDT: ufshc@1d84000 and
+	 * ufsphy_mem@1d80000 (qcom,ufs-phy-qmp-v4-cape).
+	 */
+	ufs@1d84000 {
+		compatible = "qcom,sm8475-ufshc";
+		status = "okay";
+		reg = <0x0 0x1d84000 0x0 0x3000>;
+		unixnu,adt-name = "ufshc";
+		pong,ufs-hc-base = <0x0 0x1d84000>;
+		pong,ufs-hc-size = <0x0 0x3000>;
+		pong,gcc-ufs-page = <0x0 0x187000>;
+		pong,smmu-base = <0x0 0x15000000>;
+		pong,smmu-size = <0x0 0x100000>;
+		pong,smmu-stream-id = <0xe0>;
+		pong,ufs-spi = <265>;
+		pong,smmu-context-banks = <78>;
+		pong,smmu-match-groups = <120>;
+	};
+
+	/*
+	 * Audio hardware exported to the ADT. ADSP address confirmed in this
+	 * tablet's FDT: reserved-memory adsp_region@9fd00000 + 0x3100000
+	 * (same as mondrian, so the address is the tablet's own, not a copy).
+	 * rsc/cmd-db bases and the 19.2 MHz timebase are SoC-level values
+	 * shared with mondrian. Unmeasured values stay 0: the driver must
+	 * refuse to start and name the missing property.
+	 */
+	pong-audio {
+		unixnu,adt-name = "pong-audio";
+		rsc-base = <0x0 0x17a20000>;
+		cmd-db-base = <0x0 0x80860000>;
+		adsp-base = <0x0 0x9fd00000>;
+		adsp-size = <0x0 0x03100000>;
+
+		/* 0 = not measured. The driver must reject these and say which one. */
+		tx-master-base = <0x0 0x0>;
+		codec-reset-gpio = <0>;
+		codec-i2c-address = <0>;
+		amp-i2c-address = <0>;
+		tx-core-clock-id = <0>;
+		codec-supply-rail = <0>;
+		mic-bias = <0>;
+		mic-adc = <0>;
+		swr-device-index = <0>;
+
+		/* CoreAudio assumes 24 MHz. At a 19.2 MHz timebase the audio service
+		 * must correct that constant, or the IO period runs 25% long and both
+		 * playback and capture stutter. */
+		timebase-hz = <19200000>;
+		coreaudio-assumed-hz = <24000000>;
+
+		/* Periodic buffers must sit below 4 GiB: the DSP takes a 32-bit
+		 * address with the stream index in the high word (0x1001 & 0xf). */
+		period-buffer-limit = <0x1 0x00000000>;
+	};
+
+	/*
+	 * Wi-Fi as a device tree fact, not as a driver: /sbin/launchd starts the
+	 * wireless daemon com.apple.wifid only on a device whose device tree has a
+	 * node named "wlan" (or a compatible of "marconi-wifi")
+	 * (_LimitLoadToDeviceTree in com.apple.wifid.plist). wifid is what the
+	 * Settings pane talks to; without it the pane exists but never lists a
+	 * network.
+	 *
+	 * The node carries no register window on purpose: the station is driven by
+	 * PongWifi over MHI and the firmware, and this node exists so the daemon
+	 * matches. The ADT export ignores a node without reg, so nothing is mapped.
+	 *
+	 * This tablet carries a WCN6855 (same-silicon class as mondrian's
+	 * QCA6490); the compatible below is mondrian's, the WCN6855-specific
+	 * driver binding is still TBD.
+	 */
+	wlan {
+		compatible = "marconi-wifi", "pong,qca6490-wifi";
+		device_type = "wlan";
+		unixnu,adt-name = "wlan";
+	};
+
+	/*
+	 * Bluetooth controller, exported before userland so BlueTool and
+	 * bluetoothd find it at /arm-io/bluetooth: devicetree.py turns every
+	 * enabled root node carrying unixnu,adt-name into an /arm-io child.
+	 * This tablet carries a WCN6855, so the compatible is the mainline
+	 * same-silicon binding (qcom,wcn6855-bt), not the WCN7850 one from the
+	 * sheng example. The QUPV3 source is 48 MHz: 3.2 Mbaud has no exact
+	 * divisor, qbt_boot leaves the link at 3.0 Mbaud, and the node
+	 * advertises what the hardware actually runs.
+	 */
+	bluetooth {
+		device_type = "bluetooth";
+		compatible = "qcom,wcn6855-bt";
+		unixnu,adt-name = "bluetooth";
+		transport-encoding = <1>;
+		transport-speed = <3000000>;
+		status = "okay";
+	};
+
+	/*
+	 * Touch: Novatek NT36532 on SPI (panel xiaomi,pipa-nt36532, CSOT
+	 * m81_42_02_0b). This tablet's FDT has xiaomi_touch@0 under spi@990000
+	 * (qcom,spi-geni, 50 MHz max) and a xiaomi-touch platform node, but the
+	 * FDT touch node carries no compatible, no chip-select reg and no
+	 * IRQ/reset GPIO, so the [adt.arm-io] touch metadata cannot be filled
+	 * in from the FDT alone. No touch node is added here; the GPIO/pin
+	 * mapping is a TODO for the board bring-up (do not copy mondrian's
+	 * K60 pins).
+	 */
+};
+
+/*
+ * ADSP / GLINK infrastructure. Every reg value and every child property below
+ * appears verbatim in this tablet's own FDT (liuqin-fdt.bin): smem_region
+ * @80900000, syscon@1f40000 (tcsr), ipcc@ed18000 (interrupts <0 229 4>),
+ * adsp_region@9fd00000, remoteproc-adsp@3000000 with its glink-edge
+ * (mboxes <&ipcc 3 0>, interrupts <3 0 1>), smp2p-adsp, and the pmic-glink
+ * channel PMIC_RTR_ADSP_APPS with its battery-charger child.
+ */
+ / {
+	smem_region: smem-region@80900000 {
+		no-map;
+		reg = <0x00 0x80900000 0x00 0x200000>;
+	};
+
+	tcsr_syscon: syscon@1f40000 {
+		compatible = "syscon";
+		reg = <0x00 0x1f40000 0x00 0x20000>;
+	};
+
+	hwlock: hwlock {
+		compatible = "qcom,tcsr-mutex";
+		syscon = <&tcsr_syscon 0x00 0x1000>;
+		#hwlock-cells = <0x01>;
+	};
+
+	smem: smem {
+		compatible = "qcom,smem";
+		memory-region = <&smem_region>;
+		hwlocks = <&hwlock 0x03>;
+	};
+
+	ipcc: mailbox@ed18000 {
+		interrupt-parent = <&intc>;
+		compatible = "qcom,ipcc";
+		reg = <0x00 0xed18000 0x00 0x1000>;
+		interrupts = <0x00 0xe5 0x04>;
+		interrupt-controller;
+		#interrupt-cells = <0x03>;
+		#mbox-cells = <0x02>;
+	};
+
+	adsp_region: adsp-region@9fd00000 {
+		no-map;
+		reg = <0x00 0x9fd00000 0x00 0x3100000>;
+	};
+
+	remoteproc_adsp: remoteproc-adsp@3000000 {
+		compatible = "qcom,cape-adsp-pas";
+		reg = <0x00 0x3000000 0x00 0x10000>;
+		memory-region = <&adsp_region>;
+		status = "ok";
+
+		glink-edge {
+			qcom,remote-pid = <0x02>;
+			transport = "smem";
+			mboxes = <&ipcc 0x03 0x00>;
+			mbox-names = "adsp_smem";
+			interrupt-parent = <&ipcc>;
+			interrupts = <0x03 0x00 0x01>;
+			label = "adsp";
+			qcom,glink-label = "lpass";
+
+			qcom,pmic_glink_rpmsg {
+				qcom,glink-channels = "PMIC_RTR_ADSP_APPS";
+			};
+		};
+	};
+
+	smp2p_adsp: smp2p-adsp {
+		compatible = "qcom,smp2p";
+		qcom,smem = <0x1bb 0x1ad>;
+		interrupt-parent = <&ipcc>;
+		interrupts = <0x03 0x02 0x01>;
+		mboxes = <&ipcc 0x03 0x02>;
+		qcom,local-pid = <0x00>;
+		qcom,remote-pid = <0x02>;
+	};
+
+	pmic_glink: pmic-glink {
+		compatible = "qcom,pmic-glink";
+		qcom,pmic-glink-channel = "PMIC_RTR_ADSP_APPS";
+		qcom,protection-domain = "tms/servreg", "msm/adsp/charger_pd";
+
+		battery_charger: battery-charger {
+			compatible = "qcom,battery-charger";
+		};
+	};
+};
