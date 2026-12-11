@@ -62,6 +62,7 @@ archives = [
   "component:ArmDTPlatform",
   "component:ArmCpu",
   "build-libpthread-kernel.py",
+  "build-liuqin-link-stubs.py",
 ]
 
 # The prelink spec comes from the OS profile ([kernel.prelink]: XnuPrelink tool, the macOS
