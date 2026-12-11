@@ -49,7 +49,7 @@ windows = [
 [kernel]
 defconfig = "liuqin_defconfig"
 config_fragments = ["arch:configs/common.config", "soc:configs/sm8475.config", "os:configs/macos.config"]
-patch_series = ["arch:patches/xnu/series", "soc:patches/xnu/series", "os:patches/xnu/series"]
+patch_series = ["arch:patches/xnu/series", "soc:patches/xnu/series", "device:patches/xnu/series"]
 # Archive builders of the kernel step, in order: unixnu runs them between the
 # bootstrap pass and the real link. The ArmDTPlatform/ArmCpu archives are built by
 # their component recipes (scripts/build-arm-driver.py, this repository's copy);
