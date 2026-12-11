@@ -34,7 +34,7 @@ jobs:
       - name: Get the uefi-liuqin checkout with submodules
         run: |
           git clone --depth 1 --branch main https://github.com/wufeifan128-cloud/uefi-liuqin.git uefi
-          git -C uefi submodule update --init --depth 1
+          git -C uefi submodule update --init --recursive --depth 1
 
       - name: Install CLANGPDB toolchain
         run: |
