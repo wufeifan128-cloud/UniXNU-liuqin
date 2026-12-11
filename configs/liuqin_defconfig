@@ -7,15 +7,22 @@
 # libShengPlatformPower.a, libBootProgress.a), and none of those recipes are
 # selected for liuqin, so leaving them on only fails the link. This matches
 # mondrian (same SM8475), which also keeps them off.
-# NATIVE_VIRTIO_BLOCK / VERIFIED_ROOT_PROBE / NATIVE_AES stay on because the
-# OWNER chain gates on them (OWNER_ROOT_AUDIT needs the probe,
-# OWNER_ROOT_TRUST needs virtio block, virtio block needs NativeAES); their
-# archives are empty bring-up placeholders from build-liuqin-link-stubs.py
-# and every referenced native_* symbol currently comes from
-# package/LinkStubs.cpp. TODO(liuqin): replace the placeholders with the
-# real VirtioMmioBlock/VerifiedRoot/SoftwareAES builds (or the UFS source
-# storage path) once storage bring-up starts; do not treat this kernel as
-# having working verified boot.
+# Crypto/storage bring-up (2026-12-11, run 13): CRYPTO_BOOTSTRAP is
+# "source", as in sheng_macos_defconfig. "prelinked" compiles the source
+# provider entry out of prng_random.o/OSKext.o, so the FIPS POST object
+# (and its __TEXT,__fips_hmacs field) never enters the native image and
+# XnuPrelink emit dies resealing it: "Expected one 32-byte corecrypto
+# HMAC field". With "source" the bootstrap starts the original
+# com.apple.kec.corecrypto out of the collection (exactly one provider)
+# and the field is real. The baseline only allows NATIVE_AES /
+# NATIVE_VIRTIO_BLOCK / VERIFIED_ROOT_PROBE with "prelinked", so they
+# are off; the OWNER chain instead gates on SOURCE_STORAGE, as on sheng
+# macOS. TODO(liuqin): there is no source-storage archive or signed
+# root policy yet -- SOURCE_STORAGE here only declares the intended
+# path, every referenced native_* symbol still comes from
+# package/LinkStubs.cpp, and this kernel must not be treated as having
+# working verified boot. Storage bring-up must supply the real archive
+# (build-liuqin-source-storage.py) and policies.
 
 CONFIG_XNU_SOURCE_CORECRYPTO14=y
 CONFIG_XNU_SOURCE_PTHREAD=y
@@ -29,14 +36,19 @@ CONFIG_XNU_ARMCPU=y
 CONFIG_XNU_KERNEL_CHAINED_FIXUPS=y
 # TODO(liuqin): 无 UFS 驱动归档（ShengUfs 是 SM8550 的）；存储走通后再开
 CONFIG_XNU_NATIVE_UFS=n
-CONFIG_XNU_NATIVE_AES=y
-CONFIG_XNU_NATIVE_VIRTIO_BLOCK=y
+# Off: the baseline requires CRYPTO_BOOTSTRAP=prelinked for both (see header)
+CONFIG_XNU_NATIVE_AES=n
+CONFIG_XNU_NATIVE_VIRTIO_BLOCK=n
 # TODO(liuqin): 无 RamBlock 归档；Data 卷走 UFS 窗口后再评估
 CONFIG_XNU_NATIVE_RAM_BLOCK=n
 CONFIG_XNU_TRUST_CACHE_RUNTIME=y
 CONFIG_XNU_SOURCE_MOCKFS=n
 CONFIG_XNU_NATIVE_CS_HASH_CACHE=y
-CONFIG_XNU_VERIFIED_ROOT_PROBE=y
+# Off: the baseline requires CRYPTO_BOOTSTRAP=prelinked for the probe (see header)
+CONFIG_XNU_VERIFIED_ROOT_PROBE=n
+# OWNER chain gate path on macOS (sheng_macos_defconfig); archive/policy TODO, see header
+CONFIG_XNU_SOURCE_STORAGE=y
+CONFIG_XNU_SOURCE_STORAGE_TABLES="userdata"
 CONFIG_XNU_OWNER_ROOT_AUDIT=y
 CONFIG_XNU_OWNER_ROOT_TRUST=y
 # TODO(liuqin): sheng 的 SMEM/PMGR 探测代码不适用于 SM8475，且无归档
@@ -57,13 +69,9 @@ CONFIG_XNU_NATIVE_LEGACY_DISPLAY=n
 # TODO(liuqin): sheng 的 Adreno 研究针对 A740，liuqin 是 A730，且无归档
 CONFIG_XNU_NATIVE_ADRENO=n
 
-CONFIG_XNU_CRYPTO_BOOTSTRAP="prelinked"
+CONFIG_XNU_CRYPTO_BOOTSTRAP="source"
 # TODO(liuqin): 换成本机 scratch Data 卷 UUID（sheng 的值仅为占位）
 CONFIG_XNU_OWNER_DATA_VOLUME_UUID="18AB5557-DC2D-469B-8758-855E60F5B0DF"
-# Bring-up placeholders created by scripts/build-liuqin-link-stubs.py (empty
-# archives; symbols come from package/LinkStubs.cpp). See header comment.
-CONFIG_XNU_NATIVE_VIRTIO_BLOCK_ARCHIVE="{tree}/build/native-virtio-block-verified-bundle/libNativeVirtioBlock.a"
-CONFIG_XNU_VERIFIED_ROOT_ARCHIVE="{tree}/build/verified-root-os-xnu-bundle/libVerifiedRootProbe.a"
 CONFIG_XNU_EXTRA_LD_ARCHIVES="-Wl,-force_load,{tree}/build/liuqin-link-stubs/libLiuqinLinkStubs.a"
 CONFIG_XNU_NATIVE_MOBILE_DISPLAY=n
 CONFIG_XNU_ARMVIRT_PLATFORM=n
