@@ -119,7 +119,7 @@ BUILDID_STRING = "liuqin-research"
 # the optional trust cache and Data seed. The loader (DarwinBoot) is part of the firmware volume.
 [payload]
 volume = "LIQUNESP"
-size_mib = 192                          # macOS needs room for the Data seed (sheng/mondrian use 192; 64 was kernel+adt+toml only)
+size_mib = 256                          # macOS needs room for the Data seed (sheng/mondrian use 192; 64 was kernel+adt+toml only)
 loader = "firmware"
 timeout = 15                        # 菜单停留 5 分钟，bring-up 时方便观察/拍照（sheng 默认 3 秒）
 title = "liuqin first boot: source 4K XNU to console"
