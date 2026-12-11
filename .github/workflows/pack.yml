@@ -1,0 +1,55 @@
+name: pack boot image (linux)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  pack:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Clone main tree and uefi fork
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/verssionhack/UniXNU-liuqin.git tree
+          git clone --depth 1 https://github.com/wufeifan128-cloud/uefi-liuqin.git uefi
+
+      - name: Download latest encrypted FD and payload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for name in fd-encrypted payload-encrypted; do
+            id=$(gh api "repos/${{ github.repository }}/actions/artifacts?per_page=100" --jq "[.artifacts[] | select(.name==\"$name\" and .expired==false)] | sort_by(.created_at) | last | .id")
+            test -n "$id" && test "$id" != "null"
+            gh api "repos/${{ github.repository }}/actions/artifacts/$id/zip" > "$RUNNER_TEMP/$name.zip"
+            unzip -o "$RUNNER_TEMP/$name.zip" -d "$RUNNER_TEMP/$name"
+          done
+          ls -l "$RUNNER_TEMP/fd-encrypted" "$RUNNER_TEMP/payload-encrypted"
+
+      - name: Pack encrypted boot image
+        env:
+          BOOTIMG_PASSPHRASE: ${{ secrets.BOOTIMG_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          fd_enc=$(ls "$RUNNER_TEMP"/fd-encrypted/*.enc | head -n 1)
+          payload_enc=$(ls "$RUNNER_TEMP"/payload-encrypted/*.enc | head -n 1)
+          openssl enc -d -aes-256-cbc -pbkdf2 -in "$fd_enc" -out "$RUNNER_TEMP/SILICIUM_UEFI.fd" -pass env:BOOTIMG_PASSPHRASE
+          openssl enc -d -aes-256-cbc -pbkdf2 -in "$payload_enc" -out "$RUNNER_TEMP/payload.img" -pass env:BOOTIMG_PASSPHRASE
+          cd tree
+          ./unixnu bootimg --uefi "$RUNNER_TEMP/uefi" --fd "$RUNNER_TEMP/SILICIUM_UEFI.fd" --dtb "$RUNNER_TEMP/uefi/Platforms/Xiaomi/liuqinPkg/FdtBlob/liuqin.dtb" --ramdisk "$RUNNER_TEMP/payload.img" -o "$RUNNER_TEMP/boot.img"
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in "$RUNNER_TEMP/boot.img" -out "$RUNNER_TEMP/boot.img.enc" -pass env:BOOTIMG_PASSPHRASE
+          rm -f "$RUNNER_TEMP/boot.img" "$RUNNER_TEMP/payload.img" "$RUNNER_TEMP/SILICIUM_UEFI.fd"
+          ls -l "$RUNNER_TEMP/boot.img.enc"
+          sha256sum "$RUNNER_TEMP/boot.img.enc"
+
+      - name: Upload encrypted boot image
+        uses: actions/upload-artifact@v4
+        with:
+          name: boot-img-encrypted
+          path: ${{ runner.temp }}/boot.img.enc
+          retention-days: 7
