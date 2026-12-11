@@ -21,6 +21,12 @@ CONFIG_XNU_SOURCE_CORECRYPTO14=y
 CONFIG_XNU_SOURCE_PTHREAD=y
 CONFIG_XNU_ARM_DT_PLATFORM=y
 CONFIG_XNU_ARMCPU=y
+# Fileset boot replaces com.apple.kernel inside the macOS kernel
+# collection: the native image must carry chained fixups and
+# split-segment records (-add_split_seg_info), otherwise XnuPrelink
+# emit fails with "no split-segment relocation information".
+# Same as sheng_macos_defconfig.
+CONFIG_XNU_KERNEL_CHAINED_FIXUPS=y
 # TODO(liuqin): 无 UFS 驱动归档（ShengUfs 是 SM8550 的）；存储走通后再开
 CONFIG_XNU_NATIVE_UFS=n
 CONFIG_XNU_NATIVE_AES=y
