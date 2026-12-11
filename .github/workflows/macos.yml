@@ -194,6 +194,30 @@ jobs:
           if [ -n "$IPSW_URL" ]; then args+=(--ipsw "$IPSW_URL"); fi
           ./unixnu build userdata "${args[@]}"
 
+      - name: Make Data seed
+        if: contains(inputs.steps, 'payload')
+        env:
+          ADMIN_USER: ${{ secrets.UNIXNU_ADMIN_USER }}
+          ADMIN_PASSWORD: ${{ secrets.UNIXNU_ADMIN_PASSWORD }}
+        run: |
+          if [ -f "$RUNNER_TEMP/data.dbr" ]; then
+            echo "using the supplied Data seed"
+            exit 0
+          fi
+          if [ -z "$ADMIN_USER" ] || [ -z "$ADMIN_PASSWORD" ]; then
+            echo "set UNIXNU_ADMIN_USER and UNIXNU_ADMIN_PASSWORD repository secrets" >&2
+            exit 1
+          fi
+          os_image=$(echo out/ipsw/*/141-*.dmg)
+          if [ ! -f "$os_image" ]; then
+            echo "decrypted OS image not found under out/ipsw (userdata step must run first)" >&2
+            exit 1
+          fi
+          sudo python3 scripts/make-macos-data-seed.py "$os_image" "$RUNNER_TEMP/data.dbr" \
+            --gib 64 --skip-setup \
+            --user "$ADMIN_USER:$ADMIN_PASSWORD" \
+            --volume-uuid 18AB5557-DC2D-469B-8758-855E60F5B0DF
+          ls -l "$RUNNER_TEMP/data.dbr"
       - name: Build payload
         if: contains(inputs.steps, 'payload')
         env:
@@ -221,7 +245,7 @@ jobs:
           name: unixnu-${{ inputs.defconfig }}
           path: |
             out/*/*/*/kernel/**
-            out/*/*/*/payload/**
+            out/*/*/*/payload/payload.json
             out/*/logs/**
           if-no-files-found: error
           retention-days: 7
@@ -239,10 +263,8 @@ jobs:
         if: always()
         run: |
           rm -rf "$RUNNER_TEMP/ci"
-          mkdir -p "$RUNNER_TEMP/ci/logs" "$RUNNER_TEMP/ci/kernel" "$RUNNER_TEMP/ci/payload"
+          mkdir -p "$RUNNER_TEMP/ci/logs"
           cp -f out/liuqin/logs/*.log "$RUNNER_TEMP/ci/logs/" 2>/dev/null || true
-          cp -f out/liuqin/kernel/* "$RUNNER_TEMP/ci/kernel/" 2>/dev/null || true
-          cp -f out/liuqin/payload/* "$RUNNER_TEMP/ci/payload/" 2>/dev/null || true
           cd "$RUNNER_TEMP/ci" || exit 0
           printf 'run %s\nresult %s\n' "$GITHUB_RUN_ID" "${{ job.status }}" > MANIFEST.txt
           git init -q .
@@ -266,3 +288,4 @@ jobs:
         run: |
           rm -rf out/ipsw out/feeds device/.cache/firmware out/*/tree/.cache/firmware
           rm -f "$RUNNER_TEMP/trustcache" "$RUNNER_TEMP/data.dbr" "$RUNNER_TEMP/data-grow.dbr"
+          rm -f out/*/*/*/payload/payload.img
