@@ -208,7 +208,7 @@ jobs:
             echo "set UNIXNU_ADMIN_USER and UNIXNU_ADMIN_PASSWORD repository secrets" >&2
             exit 1
           fi
-          os_image=$(echo out/ipsw/*/141-*.dmg)
+          os_image=$(ls -S out/ipsw/*/141-*.dmg 2>/dev/null | head -n 1)
           if [ ! -f "$os_image" ]; then
             echo "decrypted OS image not found under out/ipsw (userdata step must run first)" >&2
             exit 1
