@@ -60,6 +60,7 @@ jobs:
           CLANG_BIN: ${{ runner.temp }}/clang-bin/
           CLANGPDB_AARCH64_PREFIX: aarch64-linux-gnu-
         run: |
+          export PATH="$RUNNER_TEMP/clang-bin:$PATH"
           args=(--uefi "$GITHUB_WORKSPACE/uefi"
                 --edk2 "$GITHUB_WORKSPACE/uefi/Mu_Basecore"
                 --local-module "refer:edk2=$GITHUB_WORKSPACE/uefi/Mu_Basecore"
