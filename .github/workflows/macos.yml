@@ -219,8 +219,8 @@ jobs:
         with:
           name: unixnu-${{ inputs.defconfig }}
           path: |
-            out/*/kernel/**
-            out/*/payload/**
+            out/*/*/*/kernel/**
+            out/*/*/*/payload/**
             out/*/logs/**
           if-no-files-found: error
           retention-days: 7
@@ -230,7 +230,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: unixnu-userdata-${{ inputs.defconfig }}
-          path: out/*/userdata/**
+          path: out/*/*/*/userdata/**
           if-no-files-found: error
           retention-days: 7
 
