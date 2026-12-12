@@ -38,6 +38,15 @@ jobs:
           git clone --depth 1 --branch main https://github.com/wufeifan128-cloud/uefi-liuqin.git uefi
           git -C uefi submodule update --init --recursive --depth 1
 
+      - name: Inject native liuqin DisplayDxe
+        env:
+          DISPLAY_BLOB_PASSPHRASE: ${{ secrets.DISPLAY_BLOB_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          mkdir -p uefi/Platforms/Xiaomi/liuqinPkg/Drivers/DisplayDxe
+          openssl enc -d -aes-256-cbc -pbkdf2 -in device/vendor/displaydxe-liuqin.tar.enc -pass env:DISPLAY_BLOB_PASSPHRASE | tar -x -C uefi/Platforms/Xiaomi/liuqinPkg/Drivers/DisplayDxe
+          ls -l uefi/Platforms/Xiaomi/liuqinPkg/Drivers/DisplayDxe
+
       - name: Install CLANGPDB toolchain
         run: |
           sudo apt-get update
