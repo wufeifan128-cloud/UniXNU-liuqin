@@ -50,6 +50,9 @@ jobs:
       - name: Apply GOP display probe
         run: python3 device/vendor/ui-probe.py tree
 
+      - name: Apply entry probe
+        run: python3 device/vendor/entry-probe.py tree
+
       - name: Install CLANGPDB toolchain
         run: |
           sudo apt-get update
