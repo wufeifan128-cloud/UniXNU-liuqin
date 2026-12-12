@@ -47,6 +47,9 @@ jobs:
           openssl enc -d -aes-256-cbc -pbkdf2 -in device/vendor/displaydxe-liuqin.tar.enc -pass env:DISPLAY_BLOB_PASSPHRASE | tar -x -C uefi/Platforms/Xiaomi/liuqinPkg/Drivers/DisplayDxe
           ls -l uefi/Platforms/Xiaomi/liuqinPkg/Drivers/DisplayDxe
 
+      - name: Apply GOP display probe
+        run: python3 device/vendor/ui-probe.py tree
+
       - name: Install CLANGPDB toolchain
         run: |
           sudo apt-get update
